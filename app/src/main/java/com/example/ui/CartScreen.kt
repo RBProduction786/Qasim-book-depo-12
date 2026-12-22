@@ -441,8 +441,8 @@ private fun CartItemRow(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                painter = painterResource(id = drawableForKey(item.product.drawableKey)),
+            ProductPhoto(
+                drawableKey = item.product.drawableKey,
                 contentDescription = item.product.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -523,8 +523,8 @@ private fun WishlistItemRow(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                painter = painterResource(id = drawableForKey(product.drawableKey)),
+            ProductPhoto(
+                drawableKey = product.drawableKey,
                 contentDescription = product.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

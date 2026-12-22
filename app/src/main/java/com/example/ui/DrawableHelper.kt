@@ -1,13 +1,112 @@
 package com.example.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import com.example.R
+import java.io.File
+import java.io.FileOutputStream
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.UUID
 
 fun formatPkr(amount: Int): String {
     val formatted = NumberFormat.getIntegerInstance(Locale.US).format(amount)
     return "Rs. $formatted"
 }
+
+/**
+ * Renders either a bundled drawable resource or a locally saved Photo Picker image (`file:<path>`).
+ */
+@Composable
+fun ProductPhoto(
+    drawableKey: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    if (drawableKey.startsWith("file:")) {
+        val filePath = drawableKey.removePrefix("file:")
+        val bitmap = remember(filePath) {
+            runCatching {
+                val file = File(filePath)
+                if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+            }.getOrNull()
+        }
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = modifier
+            )
+            return
+        }
+    }
+    Image(
+        painter = painterResource(id = drawableForKey(drawableKey)),
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        modifier = modifier
+    )
+}
+
+/**
+ * Copies a photo selected via the zero-permission Android Photo Picker into internal storage,
+ * downscaled for crisp, fast, memory-safe catalog rendering.
+ */
+fun savePickedPhotoToInternalStorage(context: Context, uri: Uri): String? {
+    return runCatching {
+        val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+        val original = inputStream.use { BitmapFactory.decodeStream(it) } ?: return null
+
+        val maxDim = 900
+        val ratio = minOf(
+            maxDim.toFloat() / original.width.coerceAtLeast(1),
+            maxDim.toFloat() / original.height.coerceAtLeast(1),
+            1f
+        )
+        val scaled = if (ratio < 1f) {
+            Bitmap.createScaledBitmap(
+                original,
+                (original.width * ratio).toInt().coerceAtLeast(1),
+                (original.height * ratio).toInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            original
+        }
+
+        val dir = File(context.filesDir, "product_photos").apply { mkdirs() }
+        val outFile = File(dir, "prod_${UUID.randomUUID().toString().take(8)}.jpg")
+        FileOutputStream(outFile).use { fos ->
+            scaled.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+        }
+        if (scaled !== original) scaled.recycle()
+        original.recycle()
+
+        "file:${outFile.absolutePath}"
+    }.getOrNull()
+}
+
+val presetPhotoChoices: List<Pair<String, String>> = listOf(
+    "img_cat_books" to "School Books",
+    "prod_book_physics" to "Physics",
+    "prod_book_math" to "Math",
+    "img_cat_stationery" to "Stationery",
+    "prod_stat_geometry" to "Geometry Box",
+    "prod_stat_pens" to "Pens",
+    "img_cat_notebooks" to "Notebooks",
+    "prod_nb_a4ream" to "A4 Paper"
+)
 
 fun drawableForKey(key: String): Int {
     return when (key) {

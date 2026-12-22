@@ -260,8 +260,10 @@ fun QasimApp(viewModel: QasimViewModel = viewModel()) {
                             AppTab.OWNER -> OwnerAdminScreen(
                                 state = state,
                                 onSaveSettings = { viewModel.updateSettings(it) },
-                                onUpdateProductPrice = { p, pr, d -> viewModel.updateProductPrice(p, pr, d) },
-                                onUpdateProductStock = { p, st -> viewModel.updateProductStock(p, st) },
+                                onSaveProduct = { id, name, cat, sub, price, disc, unit, brand, desc, photo, stock, feat, best ->
+                                    viewModel.saveProduct(id, name, cat, sub, price, disc, unit, brand, desc, photo, stock, feat, best)
+                                },
+                                onDeleteProduct = { viewModel.deleteProduct(it) },
                                 onUpdateServicePrice = { s, pr -> viewModel.updateServicePrice(s, pr) },
                                 onResetSamplePrices = { viewModel.resetSamplePrices() },
                                 onNavigateHome = { viewModel.selectTab(AppTab.HOME) },

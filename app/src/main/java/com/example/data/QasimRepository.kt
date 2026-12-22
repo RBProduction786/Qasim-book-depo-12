@@ -71,6 +71,16 @@ class QasimRepository(private val dao: QasimDao) {
         dao.clearCart()
     }
 
+    suspend fun addOrUpdateProduct(product: ProductEntity) {
+        dao.insertProduct(product)
+    }
+
+    suspend fun deleteProduct(productId: String) {
+        dao.deleteProductById(productId)
+        dao.deleteCartItem(productId)
+        dao.deleteWishlistItem(productId)
+    }
+
     suspend fun updateProductPrice(product: ProductEntity, newPrice: Int, newDiscountPercent: Int) {
         val safePrice = newPrice.coerceAtLeast(1)
         val safeDiscount = newDiscountPercent.coerceIn(0, 80)

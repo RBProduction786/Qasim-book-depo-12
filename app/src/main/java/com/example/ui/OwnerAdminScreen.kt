@@ -1,11 +1,18 @@
 package com.example.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,10 +20,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
@@ -27,6 +40,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,7 +59,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +69,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.ProductCategory
 import com.example.data.ProductEntity
 import com.example.data.ServiceEntity
@@ -68,8 +87,22 @@ import com.example.ui.theme.PlayfairDisplayFontFamily
 fun OwnerAdminScreen(
     state: ShopUiState,
     onSaveSettings: (ShopSettingsEntity) -> Unit,
-    onUpdateProductPrice: (ProductEntity, Int, Int) -> Unit,
-    onUpdateProductStock: (ProductEntity, Boolean) -> Unit,
+    onSaveProduct: (
+        existingId: String?,
+        name: String,
+        category: ProductCategory,
+        subCategory: String,
+        pricePkr: Int,
+        discountPercent: Int,
+        unitLabel: String,
+        brandOrBoard: String,
+        description: String,
+        drawableKey: String,
+        inStock: Boolean,
+        isFeatured: Boolean,
+        isBestSeller: Boolean
+    ) -> Unit,
+    onDeleteProduct: (ProductEntity) -> Unit,
     onUpdateServicePrice: (ServiceEntity, Int) -> Unit,
     onResetSamplePrices: () -> Unit,
     onNavigateHome: () -> Unit,
@@ -88,13 +121,17 @@ fun OwnerAdminScreen(
     var mapsLabel by remember(state.settings) { mutableStateOf(state.settings.mapsLabelPlaceholder) }
     var hours by remember(state.settings) { mutableStateOf(state.settings.hoursPlaceholder) }
 
+    var showAddDialog by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
+    var deletingProduct by remember { mutableStateOf<ProductEntity?>(null) }
     var editingService by remember { mutableStateOf<ServiceEntity?>(null) }
     var priceFilter by remember { mutableStateOf("") }
 
     val filteredOwnerProducts = remember(state.products, priceFilter) {
         val q = priceFilter.trim().lowercase()
-        if (q.isEmpty()) state.products else state.products.filter { it.name.lowercase().contains(q) }
+        if (q.isEmpty()) state.products else state.products.filter {
+            it.name.lowercase().contains(q) || it.subCategory.lowercase().contains(q)
+        }
     }
 
     LazyColumn(
@@ -118,7 +155,7 @@ fun OwnerAdminScreen(
                             Icon(Icons.Rounded.Tune, null, tint = GoldLight, modifier = Modifier.size(22.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "SHOP OWNER PANEL",
+                                text = "ADMIN PANEL • OWNER MODE",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = GoldPrimary,
                                 letterSpacing = 1.2.sp
@@ -126,7 +163,7 @@ fun OwnerAdminScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Manage Prices, COD & Contact Info",
+                            text = "Add, Edit & Delete Products, Prices & Photos",
                             fontFamily = PlayfairDisplayFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp,
@@ -134,10 +171,26 @@ fun OwnerAdminScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "All initial prices are editable sample estimates in PKR. Update them anytime, toggle Cash on Delivery, or replace contact placeholders.",
+                            text = "Manage all ${state.products.size} products, upload gallery photos via Android Photo Picker, update PKR rates, or toggle Cash on Delivery.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f)
                         )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Button(
+                            onClick = { showAddDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = GoldPrimary,
+                                contentColor = NavyDeep
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_add_product_button")
+                        ) {
+                            Icon(Icons.Filled.Add, null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Add New Product", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
@@ -296,7 +349,7 @@ fun OwnerAdminScreen(
             }
         }
 
-        // Product Prices Editor Header
+        // Product Manager Header
         item {
             Column(
                 modifier = Modifier
@@ -304,14 +357,31 @@ fun OwnerAdminScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SectionHeader(
-                    title = "Edit Product Prices (${state.products.size})",
-                    subtitle = "Adjust sample PKR prices, discounts & stock status"
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionHeader(
+                        title = "Products (${state.products.size})",
+                        subtitle = "Edit photos/prices or delete items",
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = { showAddDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Filled.Add, null, tint = GoldLight, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
                 OutlinedTextField(
                     value = priceFilter,
                     onValueChange = { priceFilter = it },
-                    label = { Text("Filter products to edit...") },
+                    label = { Text("Search products to edit or delete...") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -331,9 +401,18 @@ fun OwnerAdminScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    ProductPhoto(
+                        drawableKey = product.drawableKey,
+                        contentDescription = product.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = product.name,
@@ -364,8 +443,17 @@ fun OwnerAdminScreen(
                             )
                         }
                     }
-                    IconButton(onClick = { editingProduct = product }) {
+                    IconButton(
+                        onClick = { editingProduct = product },
+                        modifier = Modifier.testTag("admin_edit_${product.id}")
+                    ) {
                         Icon(Icons.Filled.Edit, contentDescription = "Edit ${product.name}", tint = NavyPrimary)
+                    }
+                    IconButton(
+                        onClick = { deletingProduct = product },
+                        modifier = Modifier.testTag("admin_delete_${product.id}")
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete ${product.name}", tint = DiscountRed)
                     }
                 }
             }
@@ -398,16 +486,52 @@ fun OwnerAdminScreen(
         }
     }
 
+    if (showAddDialog) {
+        ProductEditorDialog(
+            existing = null,
+            onDismiss = { showAddDialog = false },
+            onSave = { name, cat, sub, price, disc, unit, brand, desc, photoKey, inStock, feat, best ->
+                onSaveProduct(null, name, cat, sub, price, disc, unit, brand, desc, photoKey, inStock, feat, best)
+                showAddDialog = false
+            },
+            onFeedback = onFeedback
+        )
+    }
+
     editingProduct?.let { product ->
-        EditProductDialog(
-            product = product,
+        ProductEditorDialog(
+            existing = product,
             onDismiss = { editingProduct = null },
-            onSave = { newPrice, newDiscount, inStock ->
-                onUpdateProductPrice(product, newPrice, newDiscount)
-                if (inStock != product.inStock) {
-                    onUpdateProductStock(product, inStock)
-                }
+            onSave = { name, cat, sub, price, disc, unit, brand, desc, photoKey, inStock, feat, best ->
+                onSaveProduct(product.id, name, cat, sub, price, disc, unit, brand, desc, photoKey, inStock, feat, best)
                 editingProduct = null
+            },
+            onFeedback = onFeedback
+        )
+    }
+
+    deletingProduct?.let { product ->
+        AlertDialog(
+            onDismissRequest = { deletingProduct = null },
+            title = { Text("Delete Product?", color = DiscountRed, fontWeight = FontWeight.Bold) },
+            text = {
+                Text("Remove \"${product.name}\" from the Qasim Book Center catalog? This will also remove it from any active cart or wishlist.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteProduct(product)
+                        deletingProduct = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DiscountRed)
+                ) {
+                    Text("Delete", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingProduct = null }) {
+                    Text("Cancel", color = NavyPrimary)
+                }
             }
         )
     }
@@ -425,63 +549,295 @@ fun OwnerAdminScreen(
 }
 
 @Composable
-private fun EditProductDialog(
-    product: ProductEntity,
+private fun ProductEditorDialog(
+    existing: ProductEntity?,
     onDismiss: () -> Unit,
-    onSave: (Int, Int, Boolean) -> Unit
+    onSave: (
+        name: String,
+        category: ProductCategory,
+        subCategory: String,
+        pricePkr: Int,
+        discountPercent: Int,
+        unitLabel: String,
+        brandOrBoard: String,
+        description: String,
+        drawableKey: String,
+        inStock: Boolean,
+        isFeatured: Boolean,
+        isBestSeller: Boolean
+    ) -> Unit,
+    onFeedback: (String) -> Unit
 ) {
-    var priceText by remember(product.id) { mutableStateOf(product.pricePkr.toString()) }
-    var discountText by remember(product.id) { mutableStateOf(product.discountPercent.toString()) }
-    var inStock by remember(product.id) { mutableStateOf(product.inStock) }
+    val context = LocalContext.current
 
-    AlertDialog(
+    var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
+    var category by remember(existing?.id) {
+        mutableStateOf(
+            ProductCategory.entries.find { it.name == existing?.category && it != ProductCategory.ALL }
+                ?: ProductCategory.STATIONERY
+        )
+    }
+    var subCategory by remember(existing?.id) { mutableStateOf(existing?.subCategory ?: "General") }
+    var priceText by remember(existing?.id) { mutableStateOf((existing?.pricePkr ?: 150).toString()) }
+    var discountText by remember(existing?.id) { mutableStateOf((existing?.discountPercent ?: 0).toString()) }
+    var unitLabel by remember(existing?.id) { mutableStateOf(existing?.unitLabel ?: "Each") }
+    var brandOrBoard by remember(existing?.id) { mutableStateOf(existing?.brandOrBoard ?: "Qasim Select") }
+    var description by remember(existing?.id) { mutableStateOf(existing?.description ?: "") }
+    var photoKey by remember(existing?.id) { mutableStateOf(existing?.drawableKey ?: "img_cat_books") }
+    var inStock by remember(existing?.id) { mutableStateOf(existing?.inStock ?: true) }
+    var isFeatured by remember(existing?.id) { mutableStateOf(existing?.isFeatured ?: false) }
+    var isBestSeller by remember(existing?.id) { mutableStateOf(existing?.isBestSeller ?: false) }
+
+    // Zero-permission Android Photo Picker (Play Policy compliant)
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val savedKey = savePickedPhotoToInternalStorage(context, uri)
+            if (savedKey != null) {
+                photoKey = savedKey
+                onFeedback("Photo selected! Tap Save to apply.")
+            } else {
+                onFeedback("Could not read selected image.")
+            }
+        }
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Price", color = NavyPrimary, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(product.name, style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(
-                    value = priceText,
-                    onValueChange = { priceText = it.filter(Char::isDigit) },
-                    label = { Text("Price (PKR)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = if (existing == null) "Add New Product" else "Edit Product",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = NavyPrimary
                 )
-                OutlinedTextField(
-                    value = discountText,
-                    onValueChange = { discountText = it.filter(Char::isDigit) },
-                    label = { Text("Discount % (0–80)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+
+                // Photo preview & picker
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    ProductPhoto(
+                        drawableKey = photoKey,
+                        contentDescription = "Selected product photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_pick_photo_button")
+                ) {
+                    Icon(Icons.Filled.AddPhotoAlternate, null, tint = GoldLight, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Upload Photo from Gallery")
+                }
+
+                Text(
+                    text = "Or choose a built-in studio photo:",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(presetPhotoChoices) { (key, label) ->
+                        val selected = photoKey == key
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(64.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { photoKey = key }
+                                .padding(2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) GoldPrimary else Color.Transparent)
+                                    .padding(if (selected) 2.5.dp else 0.dp)
+                            ) {
+                                ProductPhoto(
+                                    drawableKey = key,
+                                    contentDescription = label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(6.dp))
+                                )
+                            }
+                            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Product Name *") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_product_name_input")
+                )
+
+                Text("Category", style = MaterialTheme.typography.labelMedium, color = NavyPrimary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("Available in stock", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = inStock, onCheckedChange = { inStock = it })
+                    listOf(
+                        ProductCategory.SCHOOL_BOOKS,
+                        ProductCategory.STATIONERY,
+                        ProductCategory.NOTEBOOKS
+                    ).forEach { cat ->
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            label = { Text(cat.shortName, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NavyPrimary,
+                                selectedLabelColor = GoldLight
+                            )
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it.filter(Char::isDigit) },
+                        label = { Text("Price (PKR) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_product_price_input")
+                    )
+                    OutlinedTextField(
+                        value = discountText,
+                        onValueChange = { discountText = it.filter(Char::isDigit) },
+                        label = { Text("Discount %") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = subCategory,
+                        onValueChange = { subCategory = it },
+                        label = { Text("Sub-Category") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = unitLabel,
+                        onValueChange = { unitLabel = it },
+                        label = { Text("Unit") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = brandOrBoard,
+                    onValueChange = { brandOrBoard = it },
+                    label = { Text("Brand / Board Edition") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                ToggleRow("In Stock", inStock) { inStock = it }
+                ToggleRow("Featured on Homepage", isFeatured) { isFeatured = it }
+                ToggleRow("Best Seller Badge", isBestSeller) { isBestSeller = it }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Cancel", color = NavyPrimary)
+                    }
+                    Button(
+                        onClick = {
+                            if (name.isBlank()) {
+                                onFeedback("Please enter a product name.")
+                                return@Button
+                            }
+                            val p = priceText.toIntOrNull()?.coerceAtLeast(1) ?: 100
+                            val d = discountText.toIntOrNull()?.coerceIn(0, 80) ?: 0
+                            onSave(name, category, subCategory, p, d, unitLabel, brandOrBoard, description, photoKey, inStock, isFeatured, isBestSeller)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = NavyDeep),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_save_product_button")
+                    ) {
+                        Text(if (existing == null) "Add Product" else "Save Changes", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val p = priceText.toIntOrNull() ?: product.pricePkr
-                    val d = discountText.toIntOrNull() ?: 0
-                    onSave(p, d, inStock)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary)
-            ) {
-                Text("Save", color = GoldLight)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = NavyPrimary) }
         }
-    )
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = NavyPrimary)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = NavyPrimary,
+                checkedThumbColor = GoldLight
+            )
+        )
+    }
 }
 
 @Composable

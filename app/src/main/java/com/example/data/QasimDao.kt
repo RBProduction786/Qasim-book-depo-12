@@ -20,8 +20,14 @@ interface QasimDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProducts(products: List<ProductEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertProduct(product: ProductEntity)
+
     @Update
     suspend fun updateProduct(product: ProductEntity)
+
+    @Query("DELETE FROM products WHERE id = :productId")
+    suspend fun deleteProductById(productId: String)
 
     @Query("UPDATE products SET pricePkr = :pricePkr, discountPercent = :discountPercent, originalPricePkr = :originalPricePkr WHERE id = :productId")
     suspend fun updateProductPrice(productId: String, pricePkr: Int, discountPercent: Int, originalPricePkr: Int?)

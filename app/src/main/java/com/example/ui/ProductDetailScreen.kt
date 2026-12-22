@@ -109,8 +109,8 @@ fun ProductDetailScreen(
                     .aspectRatio(4f / 3f)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Image(
-                    painter = painterResource(id = drawableForKey(product.drawableKey)),
+                ProductPhoto(
+                    drawableKey = product.drawableKey,
                     contentDescription = product.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

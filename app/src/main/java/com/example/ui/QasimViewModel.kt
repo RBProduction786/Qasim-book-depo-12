@@ -342,6 +342,62 @@ class QasimViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun saveProduct(
+        existingId: String?,
+        name: String,
+        category: ProductCategory,
+        subCategory: String,
+        pricePkr: Int,
+        discountPercent: Int,
+        unitLabel: String,
+        brandOrBoard: String,
+        description: String,
+        drawableKey: String,
+        inStock: Boolean,
+        isFeatured: Boolean,
+        isBestSeller: Boolean
+    ) {
+        val safePrice = pricePkr.coerceAtLeast(1)
+        val safeDiscount = discountPercent.coerceIn(0, 80)
+        val orig = if (safeDiscount > 0) {
+            ((safePrice * 100.0) / (100 - safeDiscount)).toInt().coerceAtLeast(safePrice)
+        } else {
+            null
+        }
+        val product = ProductEntity(
+            id = existingId ?: "custom_${UUID.randomUUID().toString().take(8)}",
+            name = name.trim().ifEmpty { "New Item" },
+            category = if (category == ProductCategory.ALL) ProductCategory.STATIONERY.name else category.name,
+            subCategory = subCategory.trim().ifEmpty { "General" },
+            pricePkr = safePrice,
+            originalPricePkr = orig,
+            discountPercent = safeDiscount,
+            unitLabel = unitLabel.trim().ifEmpty { "Each" },
+            description = description.trim().ifEmpty { "Quality educational product available at Qasim Book Center." },
+            brandOrBoard = brandOrBoard.trim().ifEmpty { "Qasim Select" },
+            drawableKey = drawableKey.ifBlank { "img_cat_books" },
+            isFeatured = isFeatured,
+            isBestSeller = isBestSeller,
+            inStock = inStock
+        )
+        viewModelScope.launch {
+            repository.addOrUpdateProduct(product)
+            _snackbarEvents.tryEmit(
+                if (existingId == null) "Added ${product.name}" else "Updated ${product.name}"
+            )
+        }
+    }
+
+    fun deleteProduct(product: ProductEntity) {
+        viewModelScope.launch {
+            if (_selectedProductId.value == product.id) {
+                _selectedProductId.value = null
+            }
+            repository.deleteProduct(product.id)
+            _snackbarEvents.tryEmit("Deleted ${product.name}")
+        }
+    }
+
     fun updateProductPrice(product: ProductEntity, newPrice: Int, discountPercent: Int) {
         viewModelScope.launch {
             repository.updateProductPrice(product, newPrice, discountPercent)
