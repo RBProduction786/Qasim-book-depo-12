@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Qasim Book Center</string>
+    <string name="brand_tagline">Books, Stationery, School Supplies &amp; Photocopy Services – All Under One Roof.</string>
+    <string name="hero_heading">Everything You Need for Your Education</string>
+    <string name="sample_price_disclaimer">Displayed prices are editable sample estimates in PKR — not confirmed final shop prices.</string>
+    <string name="copyright_line">Copyright © 2026 Qasim Book Center.</string>
+    <string name="credit_line">Presented by Ahmad Rajput and Abdullah Baloch.</string>
+</resources>

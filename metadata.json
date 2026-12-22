@@ -1,0 +1,6 @@
+{
+  "name": "Qasim Book Center",
+  "description": "Premium Pakistani bookstore and stationery storefront featuring 52+ school books, stationery, notebooks, printing & photocopy services, cart, wishlist, WhatsApp ordering, and owner price controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
